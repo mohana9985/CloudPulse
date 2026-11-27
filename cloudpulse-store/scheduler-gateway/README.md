@@ -31,6 +31,17 @@ connection, is marked unavailable, its in-flight request is re-dispatched to ano
 (only when the request never reached the backend, so nothing is executed twice) and it rejoins
 automatically when the probe succeeds again.
 
+## Contents
+
+| Path | Purpose |
+|---|---|
+| [`gateway/`](gateway/README.md) | Package: `app.py` (proxy + control API), `dispatcher.py` (bridge to `src/schedulers`), `config.py` (settings) |
+| [`tests/`](tests/README.md) | Pytest suite (24 tests, no Docker) |
+| `requirements.txt` | Runtime dependencies (FastAPI, Uvicorn, Pydantic, HTTPX, prometheus-client) |
+| `requirements-dev.txt` | Runtime dependencies + pytest and pytest-asyncio |
+| `pytest.ini` | Pytest settings |
+| `Dockerfile` | `python:3.11-slim` image built from the **monorepo root**, because it copies `cloudpulse-scheduler/src` in unchanged |
+
 ## Endpoints (served by the gateway, not proxied)
 
 | Method | Path | Purpose |
@@ -54,7 +65,7 @@ Every proxied response carries trace headers: `x-cloudpulse-backend`, `x-cloudpu
 
 The gateway has **no UI of its own**. The project's scheduling dashboard is the Streamlit
 dashboard of the live task cluster (`cloudpulse-scheduler/live/dashboard`, port 8501). The
-gateway publishes its API on `127.0.0.1:8090` (two-EC2 setup: `GATEWAY_BIND=0.0.0.0` in `.env`, and
+gateway publishes its API on `127.0.0.1:8090` (host port `GATEWAY_PORT` in `../.env`; two-EC2 setup: `GATEWAY_BIND=0.0.0.0` in `.env`, and
 the security group allows only the dashboard instance, because this API has no authentication —
 see [`../docs/AWS_TWO_EC2.md`](../docs/AWS_TWO_EC2.md)): read `/gateway/stats` (JSON), switch algorithms
 with `POST /gateway/algorithm`, scrape `/gateway/metrics` (Grafana dashboard *Request Scheduling

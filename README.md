@@ -6,8 +6,8 @@ machines of different speeds. The repository has two independent applications:
 
 | Application | What it is | Status |
 |---|---|---|
-| [**CloudPulse Store**](cloudpulse-store/README.md) | A demonstration e-commerce site (React + FastAPI + SQLite) in Docker Compose. It produces real web/API traffic and exposes health checks and Prometheus metrics, with an optional Prometheus + Grafana stack and Locust load tests | Complete; 38 backend + 24 gateway + 17 loadgen tests pass; Docker-verified locally; two-EC2 deployment (store instance + dashboard instance, cloned from GitHub, configured only through `.env`) prepared and simulated locally, **not yet deployed** |
-| [**CloudPulse Scheduler**](cloudpulse-scheduler/README.md) | **Round Robin, Weighted Round Robin, Least Loaded and Shortest Job First** on heterogeneous workers, with **FCFS as a control baseline**, in two forms: (a) a deterministic discrete-event **simulator** (450-run grid) and (b) a **live cluster** ([`live/`](cloudpulse-scheduler/live/README.md)): FastAPI coordinator + three real FastAPI worker containers with CPU quotas, heartbeats, failure detection and retry, psutil CPU/memory monitoring, a Streamlit dashboard and Prometheus metrics | Simulator complete (220 tests). Live cluster complete and Docker-verified locally (46 tests, 266 total); real-execution experiments recorded in `results/live-mac-20261112/`. Two-EC2 deployment (this stack on its own instance) prepared, **not yet deployed**; multi-machine worker run prepared, **not yet run** |
+| [**CloudPulse Store**](cloudpulse-store/README.md) | A demonstration e-commerce site (React + FastAPI + SQLite) in Docker Compose. It produces real web/API traffic and exposes health checks and Prometheus metrics, with an optional Prometheus + Grafana stack and Locust load tests | Complete; 38 backend + 24 gateway + 17 loadgen tests pass; Docker-verified locally; **successfully deployed and running on AWS** (EC2 #1 of the two-EC2 setup) |
+| [**CloudPulse Scheduler**](cloudpulse-scheduler/README.md) | **Round Robin, Weighted Round Robin, Least Loaded and Shortest Job First** on heterogeneous workers, with **FCFS as a control baseline**, in two forms: (a) a deterministic discrete-event **simulator** (450-run grid) and (b) a **live cluster** ([`live/`](cloudpulse-scheduler/live/README.md)): FastAPI coordinator + three real FastAPI worker containers with CPU quotas, heartbeats, failure detection and retry, psutil CPU/memory monitoring, a Streamlit dashboard and Prometheus metrics | Simulator complete (220 tests). Live cluster complete and Docker-verified locally (46 tests, 266 total); real-execution experiments recorded in `results/live-mac-20261112/`. Live cluster + dashboard **successfully deployed and running on AWS** (EC2 #2); multi-machine worker run prepared, **not yet run** |
 
 > **Important:** two kinds of scheduler results exist and are never mixed. The **simulator**
 > (`src/`, `results/stage4-grid/`) reports **simulated seconds** and simulated busy time. The
@@ -112,9 +112,9 @@ flowchart LR
         API2["backend-2 B2<br/>0.45 CPU, 2 slots"]
         API3["backend-3 B3<br/>0.30 CPU, 2 slots"]
         DB[("SQLite (WAL)<br/>volume sqlite_data")]
-        subgraph MON["optional profile: monitoring (127.0.0.1 only)"]
+        subgraph MON["optional profile: monitoring (127.0.0.1 by default)"]
             PROM["Prometheus :9090<br/>scrapes every 5 s"]
-            GRAF["Grafana :3000<br/>3 provisioned dashboards"]
+            GRAF["Grafana :3000 (AWS: :3001)<br/>3 provisioned dashboards"]
         end
         NGX -- "/api/*" --> GW
         GW --> API1
@@ -218,7 +218,7 @@ Details: [store README](cloudpulse-store/README.md) ·
 | Metrics | `cloudpulse_http_requests_total`, `cloudpulse_http_request_duration_seconds` (histogram), `cloudpulse_http_errors_total`, `cloudpulse_http_requests_in_progress`, `cloudpulse_app_uptime_seconds`, `cloudpulse_orders_created_total`, `cloudpulse_contact_messages_total`, and `process_*` CPU/memory from `prometheus_client` |
 | Collection | Prometheus `v3.1.0` scrapes every 5 s: `backend-1/2/3:8000/api/metrics`, `gateway:8090/gateway/metrics`, `loadgen:8095/metrics` and the live coordinator; 7-day retention |
 | Visualisation | Grafana `11.4.0` with a provisioned datasource and three dashboards: *CloudPulse Store - Application Overview* (requests/s, error rate, p50/p95/p99 latency, uptime, requests by endpoint, errors by status, in-flight requests and orders/min), *CloudPulse Store - Request Scheduling Gateway* (active algorithm, share/latency/health per replica, plus a *Website workload* row fed by the loadgen) and *CloudPulse Scheduler - Live Cluster* |
-| Exposure | Prometheus and Grafana bind to `127.0.0.1` only; on EC2 Grafana is reached through an SSH tunnel. In the two-EC2 setup Prometheus also listens for the dashboard instance only (security group). Grafana credentials come only from `.env`; compose refuses to start without a password |
+| Exposure | Prometheus and Grafana bind to `127.0.0.1` by default; host ports and bind addresses are `.env` settings (`PROMETHEUS_PORT`/`PROMETHEUS_BIND`, `GRAFANA_PORT`/`GRAFANA_BIND`). On AWS, Grafana is opened directly at `http://<EC2-1-public-IP>:3001` (`GRAFANA_BIND=0.0.0.0`, `GRAFANA_PORT=3001`, security group "My IP" only), so a local Grafana on 3000 never clashes. In the two-EC2 setup Prometheus also listens for the dashboard instance only (security group). Grafana credentials come only from `.env`; compose refuses to start without a password |
 | Scheduler integration | Scrape job `cloudpulse-scheduler-coordinator` (`cloudpulse-coordinator:8100/metrics`; same host: attached with `cloudpulse-scheduler/compose.monitoring.yaml`; two EC2s: name mapped to `SCHEDULER_HOST` by `compose.two-host.yaml`) and the provisioned dashboard *CloudPulse Scheduler - Live Cluster*: workers up, worker availability, psutil CPU % of limit, cgroup memory, tasks by status, completed/s, retries, worker failures, execution and turnaround p95 |
 
 Start it with `docker compose --profile monitoring up --build -d` in `cloudpulse-store/`.
@@ -287,7 +287,7 @@ Full detail: [`docs/methodology.md`](cloudpulse-scheduler/docs/methodology.md).
 ## 8. Validation (Stage 3) and experiments (Stage 4)
 
 The scheduler was built in stages: 1 plan · 2 core · 3 validation · 4 experiments ·
-5 documentation · 6 live cluster + Docker (**done locally**; two-EC2 deployment prepared, see §11).
+5 documentation · 6 live cluster + Docker (**done**: verified locally and running on AWS, see §11).
 
 **Stage 3 — fairness and reliability validation** (recorded with 194 tests, before FCFS was
 added; the suite now has 220). Verified:
@@ -434,7 +434,10 @@ docker compose down                  # stop (add -v to delete the database)
 ```
 
 `.env` must set `GRAFANA_ADMIN_PASSWORD` (the template's placeholder is fine locally;
-`deploy.sh` replaces it with a random value on EC2).
+`deploy.sh` replaces it with a random value on EC2). Every host port is a `.env` setting
+(`HTTP_PORT`, `GATEWAY_PORT`, `LOADGEN_PORT`, `PROMETHEUS_PORT`, `GRAFANA_PORT`; scheduler:
+`COORDINATOR_PORT`, `DASHBOARD_PORT`); change one there if it is already taken. Port map:
+[`deployment/aws/README.md`](cloudpulse-store/deployment/aws/README.md#port-map-local-docker-vs-aws).
 
 On a Mac with Colima run `colima start` first. Development without Docker:
 [`cloudpulse-store/docs/LOCAL_SETUP.md`](cloudpulse-store/docs/LOCAL_SETUP.md).
@@ -553,17 +556,27 @@ is the Linux (EC2) form; on Windows Docker uses `;`, so leave the Two-EC2 block 
 
 ## 11. AWS deployment
 
-**Plan: two EC2 instances, both created new** (the earlier single store instance was deleted on
-2026-11-16). Both get the code only from GitHub and are configured only through `.env`.
+**The project is successfully deployed and running on AWS on two EC2 instances.** Both get the
+code only from GitHub and are configured only through `.env`.
 
 | Instance | Runs | Public ports | Private ports (source = other instance's security group) |
 |---|---|---|---|
-| EC2 #1 `cloudpulse-store` | website (Nginx), backend-1/2/3, scheduling gateway, loadgen, Prometheus, Grafana | 80 (everyone), 22 (your IP) | 8090 gateway, 8095 loadgen, 9090 Prometheus — from the dashboard instance |
+| EC2 #1 `cloudpulse-store` | website (Nginx), backend-1/2/3, scheduling gateway, loadgen, Prometheus, Grafana | 80 (everyone), 22 + 3001 Grafana (your IP) | 8090 gateway, 8095 loadgen, 9090 Prometheus — from the dashboard instance |
 | EC2 #2 `cloudpulse-dashboard` | Streamlit dashboard, live coordinator, worker-1/2/3 | 8501 (your IP), 22 (your IP) | 8100 coordinator — from the store instance (Prometheus scrape) |
 
 The two instances talk over **private IPs** (stable across stop/start). The gateway, loadgen,
 Prometheus and coordinator APIs have no authentication, so they are never opened to the internet.
-Grafana stays on `127.0.0.1:3000` and is reached with an SSH tunnel.
+Grafana (login required) is published on EC2 #1 port **3001** for your IP only, so the demo runs
+in the browser with no terminal or SSH tunnel:
+
+| Open in the browser | URL |
+|---|---|
+| Store website | `http://<EC2-1-public-IP>/` |
+| Streamlit dashboard | `http://<EC2-2-public-IP>:8501` |
+| Grafana | `http://<EC2-1-public-IP>:3001` (EC2 #1 `.env`: `GRAFANA_BIND=0.0.0.0`, `GRAFANA_PORT=3001`; EC2 #2 `.env`: `GRAFANA_PUBLIC_URL=http://<EC2-1-public-IP>:3001`) |
+
+Public IPs change on every stop/start (unless you attach an Elastic IP); then update
+`GRAFANA_PUBLIC_URL` on EC2 #2 and the "My IP" security-group rules. Private IPs stay the same.
 
 ```bash
 # both instances
@@ -584,6 +597,8 @@ bash deployment/ec2-deploy-live.sh
 - The scripts take no IPs or passwords as arguments; they read `.env`, run `git pull` at the
   repository root, and stop if a two-EC2 IP is still the template placeholder.
 - `deploy.sh` replaces the placeholder Grafana password with a random one (kept in `.env`).
+- A 2 GB instance needs swap for the image builds and the `ubuntu` user must be in the `docker`
+  group; `ec2-setup.sh` does both (2 GB swap file when RAM < 2 GB). Log out and in afterwards.
 - `compose.two-host.yaml` (one per application) holds the cross-instance wiring; `.env` turns it on
   through `COMPOSE_FILE`, so plain `docker compose` commands keep the same setup.
 - Update = push to GitHub from your computer, then re-run the deploy script on each instance.
@@ -599,10 +614,10 @@ Step-by-step guide (instance settings, both security groups, URLs, troubleshooti
 alternative, HTTPS and cost notes: [`cloudpulse-store/docs/AWS_DEPLOYMENT.md`](cloudpulse-store/docs/AWS_DEPLOYMENT.md),
 [`cloudpulse-scheduler/deployment/README.md`](cloudpulse-scheduler/deployment/README.md).
 
-**Status:** prepared; the two-host wiring was verified locally (dashboard on its own Docker
-network reaching the store only by IP, coordinator scraped by the store's Prometheus); **not yet
-run on AWS**. The multi-machine worker experiment (`compose.remote-worker.yaml`, one worker on
-another machine) is prepared in `live/README.md` and has not yet been run.
+**Status:** successfully deployed and running on AWS (store on EC2 #1, dashboard and live
+cluster on EC2 #2). The multi-machine worker
+experiment (`compose.remote-worker.yaml`, one worker on another machine) is prepared in
+`live/README.md` and has not yet been run.
 
 ## 12. Testing
 
@@ -684,7 +699,7 @@ cloudpulse/
 - **Live results are from one machine.** The live cluster's three workers are containers with
   CPU quotas on one Docker host (Mac/Colima); the recorded 3–7 ms overhead is Docker-bridge
   latency, a lower bound for a real network. The multi-machine worker run (worker on a second host) is
-  prepared but not yet executed, and the two-EC2 AWS deployment is prepared but not yet executed.
+  prepared but not yet executed.
 - **Live statistics:** 3 seeds per cell (not 10 as in the simulator); one Colima VM with 2 vCPU,
   so the three quotas (1.5 CPU total) compete with the coordinator and dashboard.
 - **Live worker model:** one task at a time per worker, no work stealing, no SJF ageing.
@@ -694,14 +709,14 @@ cloudpulse/
   significance tests (paired differences and win counts are used).
 - **Store:** demonstration only (no payments, accounts or authentication); SQLite allows one
   writer at a time; one Uvicorn worker per container; HTTPS requires your own domain.
-- **Not yet delivered from the original proposal:** the multi-machine measurement (second host)
-  and running the system on AWS EC2; both are prepared (§11) and wait for the deployment step.
+- **Not yet delivered from the original proposal:** the multi-machine measurement (a worker on a
+  second host).
 
 ### Future improvements (not implemented)
 - SJF with ageing; work stealing between per-worker queues.
 - Sensitivity studies with biased or heavy-tailed estimates and task sizes; more seeds and
   confidence intervals.
-- Run the prepared multi-machine experiment and the two-EC2 deployment; more seeds for the live grid.
+- Run the prepared multi-machine experiment; more seeds for the live grid.
 - Store: PostgreSQL (e.g. Amazon RDS), several backend workers with Prometheus multiprocess mode,
   load balancing / auto scaling, CI with GitHub Actions.
 

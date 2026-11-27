@@ -8,7 +8,7 @@ takes no IPs as arguments; it reads `.env`, runs `git pull` at the repository ro
 
 | Layout | Status | Guide |
 |---|---|---|
-| **A. Two instances**: store on EC2 #1, this stack (coordinator, 3 workers, Streamlit) on EC2 #2 | **Current plan** (the earlier store instance was deleted on 2026-11-16; both instances are created new) | [`../../cloudpulse-store/docs/AWS_TWO_EC2.md`](../../cloudpulse-store/docs/AWS_TWO_EC2.md) |
+| **A. Two instances**: store on EC2 #1, this stack (coordinator, 3 workers, Streamlit) on EC2 #2 | **In use — successfully running on AWS** | [`../../cloudpulse-store/docs/AWS_TWO_EC2.md`](../../cloudpulse-store/docs/AWS_TWO_EC2.md) |
 | B. One instance running the store and this stack | Alternative | below |
 
 ## A. Dashboard instance (two-EC2 setup)
@@ -20,6 +20,7 @@ cd cloudpulse/cloudpulse-store && bash deployment/aws/ec2-setup.sh   # Docker; l
 cd ~/cloudpulse/cloudpulse-scheduler
 cp .env.example .env && chmod 600 .env
 nano .env      # uncomment the Two-EC2 block: COMPOSE_FILE, STORE_HOST=<store private IP>, DASHBOARD_BIND, COORDINATOR_BIND
+               # and set GRAFANA_PUBLIC_URL=http://<EC2-1-public-IP>:3001
 bash deployment/ec2-deploy-live.sh
 ```
 
@@ -28,6 +29,22 @@ workers + dashboard, checks that the store's gateway (8090), loadgen (8095) and 
 answer at `STORE_HOST`, and stops if `STORE_HOST` is still the placeholder. Open
 `http://<EC2-2-public-IP>:8501` (security group: 8501 from your IP only; 8100 only from the store's
 security group so its Prometheus can scrape the coordinator).
+
+**Grafana links.** The dashboard's Grafana buttons open `GRAFANA_PUBLIC_URL`. On AWS, Grafana is
+published by the store instance on port 3001 (store `.env`: `GRAFANA_BIND=0.0.0.0`,
+`GRAFANA_PORT=3001`, security group TCP 3001 from My IP), so set
+`GRAFANA_PUBLIC_URL=http://<EC2-1-public-IP>:3001` here and run `docker compose up -d dashboard`.
+Without it the two-host default is `http://localhost:3001`. Port 3000 is kept for a local Docker
+Grafana, so both can be open at the same time. Full port map:
+[`../../cloudpulse-store/deployment/aws/README.md`](../../cloudpulse-store/deployment/aws/README.md#port-map-local-docker-vs-aws).
+
+**After a stop/start** the public IPs change (private IPs do not): update `GRAFANA_PUBLIC_URL`,
+recreate the dashboard and refresh the "My IP" security-group rules. `STORE_HOST` stays valid.
+
+**Host ports** are `.env` settings: `COORDINATOR_PORT` (keep 8100 here, the store's Prometheus
+scrapes it) and `DASHBOARD_PORT`. If the store `.env` changed `GATEWAY_PORT` / `LOADGEN_PORT` /
+`PROMETHEUS_PORT`, mirror them in `STORE_GATEWAY_PORT` / `STORE_LOADGEN_PORT` /
+`STORE_PROMETHEUS_PORT`.
 
 ## Resource budget (this stack)
 
@@ -81,6 +98,10 @@ ssh -i $HOME\.ssh\cloudpulse-key.pem -N -L 8100:127.0.0.1:8100 -L 8501:127.0.0.1
 Start-Process http://localhost:8501
 Start-Process http://localhost:3000
 ```
+
+If a local Docker Grafana already uses port 3000 on your computer, tunnel to `-L 3001:127.0.0.1:3000`
+instead, open `http://localhost:3001` and set `GRAFANA_PUBLIC_URL=http://localhost:3001` in this
+`.env`.
 
 Run the experiments on the instance (either layout; on the dashboard instance in layout A) with a distinct setup label:
 

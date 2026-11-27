@@ -13,4 +13,4 @@
 | `prometheus` | `localhost:9090` | Itself |
 
 Mounted at `/etc/prometheus/prometheus.yml`. Check targets at <http://localhost:9090/targets>
-when the `monitoring` profile is running. Retention (7 days) and the bind address (`PROMETHEUS_BIND`, default `127.0.0.1`; `0.0.0.0` only in the two-EC2 setup, where the security group allows the dashboard instance alone) are set in `../../compose.yaml` / `.env`.
+when the `monitoring` profile is running. Retention (7 days), the host port (`PROMETHEUS_PORT`, default 9090) and the bind address (`PROMETHEUS_BIND`, default `127.0.0.1`; `0.0.0.0` only in the two-EC2 setup, where the security group allows the dashboard instance alone) are set in `../../compose.yaml` / `.env`.

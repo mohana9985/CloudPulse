@@ -146,11 +146,12 @@ $env:COORDINATOR_URL="http://localhost:8100"; .venv\Scripts\python -m streamlit 
 
 ## Deployment on AWS (two EC2 instances)
 
-In the current plan this whole stack (coordinator, workers, dashboard) runs on its **own** EC2
-instance, and the store on another. `compose.two-host.yaml` points the dashboard at the store's
+This whole stack (coordinator, workers, dashboard) is successfully running on AWS on its **own**
+EC2 instance (EC2 #2), and the store on another (EC2 #1). `compose.two-host.yaml` points the dashboard at the store's
 private IP (`STORE_HOST`), and the coordinator listens on 8100 for the store's Prometheus. Both are
-switched on from `.env` only (`COMPOSE_FILE`, `STORE_HOST`, `DASHBOARD_BIND`, `COORDINATOR_BIND`);
-nothing machine-specific is committed. Guide:
+switched on from `.env` only (`COMPOSE_FILE`, `STORE_HOST`, `DASHBOARD_BIND`, `COORDINATOR_BIND`,
+plus `GRAFANA_PUBLIC_URL=http://<EC2-1-public-IP>:3001` for the Grafana links; host ports
+`COORDINATOR_PORT` / `DASHBOARD_PORT`); nothing machine-specific is committed. Guide:
 [`../../cloudpulse-store/docs/AWS_TWO_EC2.md`](../../cloudpulse-store/docs/AWS_TWO_EC2.md) ·
 script: [`../deployment/README.md`](../deployment/README.md).
 

@@ -107,8 +107,10 @@ website workload, live cluster dashboards)
 Because Nginx serves both the website and the API from the same origin, the browser
 never makes cross-origin requests — **no CORS configuration is needed**. The backend ports are
 never published; the gateway (8090), loadgen (8095), Prometheus (9090) and Grafana (3000) bind to
-`127.0.0.1`. In the two-EC2 setup 8090/8095/9090 listen for the dashboard instance only
-([docs/AWS_TWO_EC2.md](docs/AWS_TWO_EC2.md)). Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+`127.0.0.1` by default. Every host port and bind address is a `.env` setting (`HTTP_PORT`,
+`GATEWAY_PORT`, `LOADGEN_PORT`, `PROMETHEUS_PORT`, `GRAFANA_PORT`, `*_BIND`). In the two-EC2 setup
+8090/8095/9090 listen for the dashboard instance only, and Grafana can be published on 3001 for
+your IP only ([docs/AWS_TWO_EC2.md](docs/AWS_TWO_EC2.md)). Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 [docs/SCHEDULING.md](docs/SCHEDULING.md).
 
 ## Folder structure
@@ -148,7 +150,7 @@ cloudpulse-store/
 │   └── Dockerfile
 ├── monitoring/                Prometheus scrape config, Grafana datasource + dashboards (store, gateway, scheduler)
 ├── load-testing/              Locust scenarios, runner script, compare_algorithms.sh, summarisers
-├── deployment/                EC2 setup/deploy scripts, host Nginx config for HTTPS
+├── deployment/                aws/: EC2 setup/deploy scripts, host Nginx config for HTTPS, port map
 ├── docs/                      Architecture, API, local setup, AWS (single + two EC2), testing, scheduling
 ├── compose.yaml
 ├── compose.two-host.yaml      Two-EC2 overlay, switched on from .env (COMPOSE_FILE)
@@ -185,7 +187,9 @@ Start-Process http://localhost
 ```
 
 If port 80 is busy on Windows (IIS / "World Wide Web Publishing Service"), set `HTTP_PORT=8080`
-in `.env`, run `docker compose up -d` again and open <http://localhost:8080>.
+in `.env`, run `docker compose up -d` again and open <http://localhost:8080>. Any other busy port
+is changed the same way (`GATEWAY_PORT`, `LOADGEN_PORT`, `PROMETHEUS_PORT`, `GRAFANA_PORT` in
+`.env`); the URLs below assume the defaults.
 
 Development without Docker (hot reload), tests and Colima setup:
 see [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md).
@@ -226,6 +230,10 @@ The `docker compose` commands are identical on macOS, Linux and Windows PowerShe
 | <http://localhost/nginx-health> | Nginx liveness |
 | <http://localhost:9090> | Prometheus (monitoring profile only) |
 | <http://localhost:3000> | Grafana (monitoring profile only; login from `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` in `.env`) |
+
+On AWS (EC2 #1) the website is `http://<EC2-1-public-IP>/` and Grafana
+`http://<EC2-1-public-IP>:3001`; the gateway, loadgen and Prometheus stay private. Full map:
+[deployment/aws/README.md](deployment/aws/README.md#port-map-local-docker-vs-aws).
 
 ## API endpoint summary
 
@@ -307,10 +315,10 @@ own CSV output. Record only numbers from your own runs.
 
 ## AWS deployment
 
-Current plan: **two new EC2 instances** — this store on EC2 #1, the Streamlit dashboard + live
-scheduler cluster on EC2 #2 — both cloned from GitHub and configured **only through `.env`**
-(IPs and passwords are never committed). Step by step:
-[docs/AWS_TWO_EC2.md](docs/AWS_TWO_EC2.md).
+**Successfully deployed and running on AWS** on **two EC2 instances** — this store (with the monitoring
+profile) on EC2 #1, the Streamlit dashboard + live scheduler cluster on EC2 #2 — both cloned from
+GitHub and configured **only through `.env`** (IPs and passwords are never committed). Step by
+step: [docs/AWS_TWO_EC2.md](docs/AWS_TWO_EC2.md).
 
 ```bash
 ssh -i ~/.ssh/cloudpulse-key.pem ubuntu@<EC2-1-public-IP>
@@ -328,11 +336,15 @@ after `ssh` runs on the Ubuntu instance, so it is the same for every computer.
 
 `deploy.sh` pulls at the repository root (works in the monorepo), replaces the placeholder Grafana
 password with a random one, and stops if the two-EC2 block is on but `SCHEDULER_HOST` is still the
-placeholder. To update: push from your Mac, then re-run `deploy.sh`.
+placeholder. To update: push from your computer, then re-run `deploy.sh` on the instance.
+
+Grafana without a terminal: in EC2 #1 `.env` set `GRAFANA_BIND=0.0.0.0` and `GRAFANA_PORT=3001`,
+run `docker compose up -d grafana`, and allow TCP 3001 from **My IP** only in the security group;
+then open `http://<EC2-1-public-IP>:3001`.
 
 Security group: SSH 22 from **your IP only**, HTTP 80 (and HTTPS 443) from anywhere; in the
-two-EC2 setup also 8090/8095/9090 from the dashboard instance's security group only. Backend,
-Prometheus and Grafana ports are never public. Single instance, HTTPS with Let's Encrypt and cost
+two-EC2 setup also 8090/8095/9090 from the dashboard instance's security group only, and 3001
+(Grafana) from your IP only. Backend and Prometheus ports are never public. Single instance, HTTPS with Let's Encrypt and cost
 advice: [docs/AWS_DEPLOYMENT.md](docs/AWS_DEPLOYMENT.md).
 
 > **Cost warning:** running EC2 instances, their EBS disks and any Elastic IP are billed.
@@ -369,7 +381,8 @@ System checks (endpoints, browser flow, persistence after restart, metrics):
 | `Cannot connect to the Docker daemon` | Start Docker Desktop (or `colima start` on macOS) |
 | `required variable GRAFANA_ADMIN_PASSWORD is missing a value` | No `.env`: `cp .env.example .env` (set the password there) |
 | `required variable SCHEDULER_HOST is missing a value` | `.env` enables the two-EC2 overlay (`COMPOSE_FILE`) without `SCHEDULER_HOST`; set it or comment the block out |
-| `port is already allocated` / port 80 busy | Set `HTTP_PORT=8080` in `.env`, open <http://localhost:8080> |
+| `port is already allocated` / port 80 busy | Set `HTTP_PORT=8080` in `.env`, open <http://localhost:8080> (other ports: `GATEWAY_PORT`, `LOADGEN_PORT`, `PROMETHEUS_PORT`, `GRAFANA_PORT`) |
+| Grafana on AWS does not open | EC2 #1 `.env` needs `GRAFANA_BIND=0.0.0.0` + `GRAFANA_PORT=3001`, then `docker compose up -d grafana`; security group TCP 3001 from your current IP; the public IP changes after a stop/start |
 | Website loads but shows "Cannot reach the server" | Backend or gateway unhealthy: `docker compose ps`, `docker compose logs gateway backend-1` |
 | `502 Bad Gateway` right after start | Backend still starting; wait for `(healthy)` |
 | Changes not visible | Rebuild: `docker compose up --build -d`; hard-refresh the browser |

@@ -11,6 +11,18 @@ Requests enter through the website's public entry point, so each one is schedule
 exactly like a browser click. The gateway's trace headers (`x-cloudpulse-backend`,
 `x-cloudpulse-algorithm`, wait and service time) are recorded per request.
 
+## Contents
+
+| Path | Purpose |
+|---|---|
+| [`loadgen/`](loadgen/README.md) | Package: `app.py` (FastAPI API + `/metrics`), `engine.py` (seeded plan, open-loop executor) |
+| [`tests/`](tests/README.md) | Pytest suite (17 tests, no Docker) |
+| `requirements.txt` | Runtime dependencies (FastAPI, Uvicorn, Pydantic, HTTPX, prometheus-client) |
+| `requirements-dev.txt` | Runtime dependencies + pytest and pytest-asyncio |
+| `pytest.ini` | Pytest settings |
+| `Dockerfile` | `python:3.11-slim` image; sends requests to the store's Nginx entry point (`TARGET_URL`) |
+| `.dockerignore` | Keeps tests and virtual environments out of the image |
+
 ## Workload model
 
 - `num_requests` requests, Poisson arrivals at `rate` requests/second (open loop), at most
@@ -30,6 +42,8 @@ exactly like a browser click. The gateway's trace headers (`x-cloudpulse-backend
 counts as OK). Product ids and categories are read from the live store at the start of each run.
 
 ## API (port 8095, published on 127.0.0.1 only)
+
+The host port is `LOADGEN_PORT` in `../.env` (default 8095; inside Docker it is always 8095).
 
 In the two-EC2 setup (`LOADGEN_BIND=0.0.0.0` in `.env`, [`../docs/AWS_TWO_EC2.md`](../docs/AWS_TWO_EC2.md))
 the dashboard instance reaches it over the private network; the security group allows only that

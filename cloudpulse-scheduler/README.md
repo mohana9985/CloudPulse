@@ -20,9 +20,9 @@ fifth algorithm under study and is never ranked.
 > The Streamlit dashboard also drives the **CloudPulse Store website** (page *Website workload*)
 > through the store's `loadgen` and scheduling gateway.
 > Tested on macOS (Apple Silicon M1, Docker via Colima), Python 3.11.13.
-> **AWS:** two-EC2 deployment prepared (this stack + dashboard on its own instance, store on
-> another; cloned from GitHub, configured only through `.env`), not yet deployed — see
-> [`deployment/README.md`](deployment/README.md).
+> **AWS:** successfully deployed and running on AWS (this stack + dashboard on EC2 #2, store on
+> EC2 #1; cloned from GitHub, configured only through `.env`) — see [`deployment/README.md`](deployment/README.md). Host ports
+> are `.env` settings (`COORDINATOR_PORT`, `DASHBOARD_PORT`).
 
 ```bash
 uv venv --python 3.11 .venv && uv pip install --python .venv -r requirements.txt -r requirements-live.txt
@@ -98,8 +98,8 @@ gateway and this folder's live cluster import the same `src/schedulers` classes 
 
 | Component | What it is | Where it runs today |
 |---|---|---|
-| **CloudPulse Store** (`../cloudpulse-store`) | Dummy e-commerce site (React + FastAPI + SQLite, Docker Compose) that produces real web traffic, with Prometheus metrics and an optional Prometheus + Grafana profile | Docker locally; planned on EC2 #1 of the two-EC2 setup (`cloudpulse-store/docs/AWS_TWO_EC2.md`) |
-| **CloudPulse Scheduler** (this folder) | (a) standalone Python simulator — no web server, ports or database; (b) live cluster + Streamlit dashboard ([`live/`](live/README.md)) | Simulator: locally (macOS M1). Live cluster + dashboard: Docker locally; planned on EC2 #2 |
+| **CloudPulse Store** (`../cloudpulse-store`) | Dummy e-commerce site (React + FastAPI + SQLite, Docker Compose) that produces real web traffic, with Prometheus metrics and an optional Prometheus + Grafana profile | Docker locally; running on AWS (EC2 #1 of the two-EC2 setup, `cloudpulse-store/docs/AWS_TWO_EC2.md`) |
+| **CloudPulse Scheduler** (this folder) | (a) standalone Python simulator — no web server, ports or database; (b) live cluster + Streamlit dashboard ([`live/`](live/README.md)) | Simulator: locally (macOS M1). Live cluster + dashboard: Docker locally; running on AWS (EC2 #2) |
 
 The **simulator** does **not** call the store, read its metrics or send metrics to Prometheus;
 its "workers" are simulated objects, not containers or EC2 instances. (The live cluster does
@@ -492,8 +492,8 @@ again: these are simulated workers, not EC2 CPU.
 - **Experimental component.** The simulator is a research tool, not a production cloud
   orchestration platform. Real execution of the same algorithms is provided by the live cluster
   in [`live/`](live/README.md), whose results ([`docs/live_results.md`](docs/live_results.md)) come
-  from three worker **containers on one Docker host**, not three machines; its two-EC2 AWS
-  deployment and the multi-machine worker run are prepared but not yet executed.
+  from three worker **containers on one Docker host**, not three machines. The stack runs on AWS
+  (EC2 #2); the multi-machine worker run is prepared but not yet executed.
 
 Full list: [`docs/design.md` §Limitations](docs/design.md#limitations-of-the-hybrid-design-for-academic-comparison).
 
@@ -502,8 +502,7 @@ Full list: [`docs/design.md` §Limitations](docs/design.md#limitations-of-the-hy
 - Work stealing between per-worker queues.
 - Biased or heavier-tailed estimate errors and task sizes, as a sensitivity study.
 - More seeds and confidence intervals.
-- Running the prepared multi-machine experiment (`compose.remote-worker.yaml`) and the two-EC2
-  deployment (`deployment/README.md`).
+- Running the prepared multi-machine experiment (`compose.remote-worker.yaml`).
 
 ---
 

@@ -122,9 +122,10 @@ summary table is printed from the `Aggregated` row of each `*_stats.csv`.
 Against EC2, replace the host: `./run_scenarios.sh http://<EC2-1-public-IP> 20 5 2m`.
 Run Locust from your laptop (not from the EC2 instance itself) so the load generator
 does not compete with the website for CPU. Only port 80 is public on EC2; for
-`compare_algorithms.sh` against EC2 open an SSH tunnel to the gateway first
-(`ssh -i <key>.pem -N -L 8090:127.0.0.1:8090 ubuntu@<EC2-1-public-IP>`) and keep
-`GATEWAY=http://localhost:8090`.
+`compare_algorithms.sh` against EC2 forward the gateway port first (it is never public):
+`ssh -i <key>.pem -N -L 8091:127.0.0.1:8090 ubuntu@<EC2-1-public-IP>` and set
+`GATEWAY=http://localhost:8091` (8091 keeps it apart from a local gateway on 8090; Windows
+PowerShell: `-i $HOME\.ssh\<key>.pem`, same command).
 
 ## Suggested test plan
 
