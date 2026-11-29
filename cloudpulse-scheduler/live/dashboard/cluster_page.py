@@ -9,7 +9,10 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # so "live" imports when run by streamlit
 
-from live.dashboard.api import CoordinatorClient, find_live_results, load_csv_rows, task_distribution  # noqa: E402
+from live.dashboard.api import (  # noqa: E402
+    CoordinatorClient, cluster_flow_data, cluster_segments, find_live_results, load_csv_rows, task_distribution,
+)
+from live.dashboard.flow_view import render_flow, render_timeline  # noqa: E402
 
 COORDINATOR_URL = os.environ.get("COORDINATOR_URL", "http://localhost:8100")
 RESULTS_DIR = Path(os.environ.get("RESULTS_DIR", Path(__file__).resolve().parents[2] / "results"))
@@ -21,7 +24,7 @@ def coordinator_client() -> CoordinatorClient:
 
 
 api = coordinator_client()
-st.title("CloudPulse — Compute Cluster (live scheduler)")
+st.title("CloudPulse - Compute Cluster (live scheduler)")
 st.caption(f"Coordinator: `{COORDINATOR_URL}` · live data, refreshed every {REFRESH:g}s · "
            "CPU/memory are real psutil/cgroup measurements from each worker container")
 
@@ -90,18 +93,31 @@ def live_panels() -> None:
     run = stats["run"]
     by = stats["tasks_by_status"]
 
-    st.subheader(f"System overview — algorithm: {stats['algorithm']} · run #{run['run_id']}")
+    st.subheader(f"System overview - algorithm: {stats['algorithm']} · run #{run['run_id']}")
     c = st.columns(7)
     c[0].metric("Submitted", run["submitted"])
     c[1].metric("Completed", run["completed"])
     c[2].metric("Failed", run["failed"])
     c[3].metric("Pending/running", by["pending"] + by["queued"] + by["running"])
-    c[4].metric("Avg exec (s)", "—" if run["avg_exec_seconds"] is None else f'{run["avg_exec_seconds"]:.3f}')
-    c[5].metric("Throughput (tasks/s)", "—" if run["throughput_tasks_per_second"] is None
+    c[4].metric("Avg exec (s)", "-" if run["avg_exec_seconds"] is None else f'{run["avg_exec_seconds"]:.3f}')
+    c[5].metric("Throughput (tasks/s)", "-" if run["throughput_tasks_per_second"] is None
                 else f'{run["throughput_tasks_per_second"]:.2f}')
     c[6].metric("Retries", run["retries"])
 
-    tab_w, tab_t, tab_e, tab_c = st.tabs(["Workers", "Tasks", "Failures & events", "Algorithm comparison"])
+    tab_f, tab_w, tab_t, tab_e, tab_c = st.tabs(
+        ["Live flow", "Workers", "Tasks", "Failures & events", "Algorithm comparison"])
+
+    with tab_f:
+        try:
+            dec = api.get("/scheduler/decisions", since_seq=st.session_state.get("cluster_dec_seq", 0), limit=1000)
+            st.session_state["cluster_dec_seq"] = dec["latest_seq"]
+            decisions = dec["decisions"]
+        except Exception:
+            decisions = []   # older coordinator without the decision log: diagram still works
+        render_flow(cluster_flow_data(snap, decisions, REFRESH), key="flow-cluster")
+        st.markdown("**Timeline - what each worker ran, and when** (last 90 s of this run; the red dashed line "
+                    "is now)")
+        render_timeline(cluster_segments(tasks, stats["uptime_seconds"]), "s", now=stats["uptime_seconds"])
 
     with tab_w:
         rows = []
@@ -163,7 +179,7 @@ def live_panels() -> None:
             st.bar_chart(agg, stack=False)
         files = find_live_results(RESULTS_DIR)
         if files:
-            st.markdown(f"**Recorded live experiment** — `{files[0].parent.name}` (REAL execution)")
+            st.markdown(f"**Recorded live experiment** - `{files[0].parent.name}` (REAL execution)")
             sdf = pd.DataFrame(load_csv_rows(files[0]))
             st.dataframe(sdf, hide_index=True, width="stretch")
         st.caption("Offline simulator results (SIMULATED seconds) are in results/stage4-grid and are not mixed "

@@ -223,6 +223,11 @@ def create_app(cluster_factory=build_cluster, monitor_interval: float = 0.5) -> 
         evs = [e for e in cluster().events if e["t"] > since]
         return {"events": evs[-limit:]}
 
+    @app.get("/scheduler/decisions")
+    def decisions(since_seq: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=1000)):
+        d = cluster().decisions
+        return {"latest_seq": d.seq, "decisions": d.since(since_seq, limit)}
+
     @app.post("/tasks/submit", status_code=201)
     def submit(body: TaskIn | BatchIn):
         items = body.tasks if isinstance(body, BatchIn) else [body]

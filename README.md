@@ -6,8 +6,8 @@ machines of different speeds. The repository has two independent applications:
 
 | Application | What it is | Status |
 |---|---|---|
-| [**CloudPulse Store**](cloudpulse-store/README.md) | A demonstration e-commerce site (React + FastAPI + SQLite) in Docker Compose. It produces real web/API traffic and exposes health checks and Prometheus metrics, with an optional Prometheus + Grafana stack and Locust load tests | Complete; 38 backend + 24 gateway + 17 loadgen tests pass; Docker-verified locally; **successfully deployed and running on AWS** (EC2 #1 of the two-EC2 setup) |
-| [**CloudPulse Scheduler**](cloudpulse-scheduler/README.md) | **Round Robin, Weighted Round Robin, Least Loaded and Shortest Job First** on heterogeneous workers, with **FCFS as a control baseline**, in two forms: (a) a deterministic discrete-event **simulator** (450-run grid) and (b) a **live cluster** ([`live/`](cloudpulse-scheduler/live/README.md)): FastAPI coordinator + three real FastAPI worker containers with CPU quotas, heartbeats, failure detection and retry, psutil CPU/memory monitoring, a Streamlit dashboard and Prometheus metrics | Simulator complete (220 tests). Live cluster complete and Docker-verified locally (46 tests, 266 total); real-execution experiments recorded in `results/live-mac-20261112/`. Live cluster + dashboard **successfully deployed and running on AWS** (EC2 #2); multi-machine worker run prepared, **not yet run** |
+| [**CloudPulse Store**](cloudpulse-store/README.md) | A demonstration e-commerce site (React + FastAPI + SQLite) in Docker Compose. It produces real web/API traffic and exposes health checks and Prometheus metrics, with an optional Prometheus + Grafana stack and Locust load tests | Complete; 38 backend + 27 gateway + 17 loadgen tests pass; Docker-verified locally; **successfully deployed and running on AWS** (EC2 #1 of the two-EC2 setup) |
+| [**CloudPulse Scheduler**](cloudpulse-scheduler/README.md) | **Round Robin, Weighted Round Robin, Least Loaded and Shortest Job First** on heterogeneous workers, with **FCFS as a control baseline**, in two forms: (a) a deterministic discrete-event **simulator** (450-run grid) and (b) a **live cluster** ([`live/`](cloudpulse-scheduler/live/README.md)): FastAPI coordinator + three real FastAPI worker containers with CPU quotas, heartbeats, failure detection and retry, psutil CPU/memory monitoring, a Streamlit dashboard and Prometheus metrics | Simulator complete (220 tests). Live cluster complete and Docker-verified locally (58 tests, 278 total); real-execution experiments recorded in `results/live-mac-20261112/`. Live cluster + dashboard **successfully deployed and running on AWS** (EC2 #2); multi-machine worker run prepared, **not yet run** |
 
 > **Important:** two kinds of scheduler results exist and are never mixed. The **simulator**
 > (`src/`, `results/stage4-grid/`) reports **simulated seconds** and simulated busy time. The
@@ -173,7 +173,7 @@ starts seeded workloads of real shopper requests through the `loadgen` service, 
 them to Nginx, so they are scheduled by the gateway like browser clicks. The page shows the
 work on the website (progress, latency, which replica served each request, per-replica load,
 events, run comparison); Grafana shows the metrics. The second page, *Compute cluster*, is the
-live scheduler with computational tasks. Details:
+live scheduler with computational tasks. Both pages open on a **Live flow** tab that shows the work while it runs: an animated queue → scheduler → workers → done diagram (each dot is a real task or request, coloured by the worker the algorithm chose; failed workers turn red and their tasks travel back to the queue), a decision log that says *why* each task went where it went (for example "lowest estimated load (W2 1.63 s, W1 2.07 s, W3 2.15 s)"), pinned failure alerts and a per-worker timeline (Gantt chart). Details:
 [`cloudpulse-store/scheduler-gateway/README.md`](cloudpulse-store/scheduler-gateway/README.md) and
 [`cloudpulse-store/docs/SCHEDULING.md`](cloudpulse-store/docs/SCHEDULING.md).
 
@@ -659,7 +659,7 @@ cloudpulse/
 │   ├── compose.yaml              backend-1/2/3 (CPU quotas), scheduling gateway, frontend, loadgen, optional Prometheus + Grafana
 │   ├── compose.two-host.yaml     two-EC2 overlay (Prometheus -> coordinator on the dashboard instance)
 │   ├── .env.example              configuration template (no secrets; real values only in .env)
-│   ├── scheduler-gateway/        scheduling gateway (gateway/: config, dispatcher, app) + 24 tests
+│   ├── scheduler-gateway/        scheduling gateway (gateway/: config, dispatcher, app) + 27 tests
 │   ├── loadgen/                  website workload generator driven by the dashboard + 17 tests
 │   ├── backend/                  FastAPI app (app/: api, core, database, schemas, services) + tests/
 │   ├── frontend/                 React + Vite app (src/, public/products/, scripts/), Nginx config
@@ -680,7 +680,7 @@ cloudpulse/
     ├── compose.remote-worker.yaml  one worker on a separate machine
     ├── Dockerfile.live           service + dashboard image targets
     ├── deployment/               ec2-deploy-live.sh + EC2 procedure (two-EC2 / single instance), rollback
-    ├── tests/                    266 pytest tests (220 simulator + 46 live)
+    ├── tests/                    278 pytest tests (220 simulator + 58 live)
     ├── scripts/                  validate_stage3.py
     ├── data/workloads/           saved workloads (empty by default)
     ├── results/stage4-grid/      verified 450-run SIMULATED results

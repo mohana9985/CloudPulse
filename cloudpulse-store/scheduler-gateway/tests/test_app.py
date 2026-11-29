@@ -185,3 +185,28 @@ async def test_crash_endpoint_errors(gateway):
     assert (await client.post("/gateway/backends/B3/crash", json={})).status_code == 403   # disabled on backend
     fakes.down.add("b1")
     assert (await client.post("/gateway/backends/B1/crash", json={})).status_code == 502
+
+
+async def test_decision_log_explains_each_dispatch_including_retry(gateway):
+    client, fakes, _ = gateway
+    await client.post("/gateway/algorithm", json={"algorithm": "round_robin"})
+    await client.get("/api/products")                     # B1
+    fakes.down.add("b2")
+    await client.get("/api/products/3")                   # B2 refused -> re-dispatched (2nd decision)
+    body = (await client.get("/gateway/decisions")).json()
+    ds = body["decisions"]
+    assert body["latest_seq"] == len(ds) == 3
+    assert [d["worker_id"] for d in ds[:2]] == ["B1", "B2"] and ds[2]["worker_id"] != "B2"
+    assert ds[1]["task_id"] == ds[2]["task_id"] and ds[2]["attempt"] == 2
+    assert all(d["algorithm"] == "round_robin" and d["reason"] for d in ds)
+    assert ds[1]["label"] == "GET /api/products/{id}"
+    later = (await client.get("/gateway/decisions", params={"since_seq": 2})).json()["decisions"]
+    assert [d["seq"] for d in later] == [3]
+
+
+async def test_least_loaded_decision_reason_lists_loads_in_ms(gateway):
+    client, _, _ = gateway
+    await client.get("/api/products")
+    d = (await client.get("/gateway/decisions")).json()["decisions"][-1]
+    assert d["worker_id"] == "B1" and d["reason"].startswith("lowest estimated load (B1 0 ms")
+    assert set(d["inflight_before"]) == {"B1", "B2", "B3"}

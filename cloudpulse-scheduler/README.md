@@ -538,7 +538,7 @@ cloudpulse-scheduler/
 ├── .env.example                   configuration template (placeholders only; real values in .env)
 ├── Dockerfile.live, .dockerignore
 ├── deployment/                    ec2-deploy-live.sh + README (two-EC2 / single instance, budget, rollback)
-├── tests/                         266 pytest tests: 220 simulator + 46 live (+ conftest.py, invariants.py)
+├── tests/                         278 pytest tests: 220 simulator + 58 live (+ conftest.py, invariants.py)
 ├── scripts/validate_stage3.py     fairness / integrity evidence printer
 ├── docs/                          design, methodology, validation report, simulated results, live results
 ├── data/workloads/                saved workloads (empty by default)

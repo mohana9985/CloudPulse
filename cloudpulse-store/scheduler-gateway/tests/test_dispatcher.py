@@ -211,3 +211,25 @@ async def test_stats_shape(settings):
     assert s["counters"]["completed"] == 1 and s["inflight"] == 0 and s["backlog"] == 0
     assert "GET /api/products" in s["route_estimates_ms"]
     assert d.recent[-1]["backend_id"] == "B1"
+
+
+async def test_waiting_requests_are_counted_and_peak_remembered(settings):
+    d = Dispatcher(settings)
+    d.set_algorithm("round_robin")
+    held = []
+    for _ in range(4):                                    # fills all 4 slots (B1 2, B2 1, B3 1)
+        rec = d.submit("GET", "/api/products", "GET /api/products")
+        held.append((rec, await d.acquire(rec)))
+    assert d.run_waited == 0 and d.stats()["backlog_peak_5s"] == 0
+    waiting = [d.submit("GET", "/api/products", "GET /api/products") for _ in range(3)]
+    tasks = [asyncio.create_task(d.acquire(r)) for r in waiting]
+    await asyncio.sleep(0)
+    assert d.backlog_count() == 3 and d.run_waited == 3
+    for rec, b in held:
+        d.release(rec, b, 200, True)
+    for rec, t in zip(waiting, tasks):
+        d.release(rec, await t, 200, True)
+    s = d.stats()
+    assert s["backlog"] == 0 and s["backlog_peak_5s"] == 3 and s["waited_run"] == 3
+    d.reset_run()
+    assert d.stats()["waited_run"] == 0

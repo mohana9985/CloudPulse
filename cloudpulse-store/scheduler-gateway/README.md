@@ -36,7 +36,7 @@ automatically when the probe succeeds again.
 | Path | Purpose |
 |---|---|
 | [`gateway/`](gateway/README.md) | Package: `app.py` (proxy + control API), `dispatcher.py` (bridge to `src/schedulers`), `config.py` (settings) |
-| [`tests/`](tests/README.md) | Pytest suite (24 tests, no Docker) |
+| [`tests/`](tests/README.md) | Pytest suite (27 tests, no Docker) |
 | `requirements.txt` | Runtime dependencies (FastAPI, Uvicorn, Pydantic, HTTPX, prometheus-client) |
 | `requirements-dev.txt` | Runtime dependencies + pytest and pytest-asyncio |
 | `pytest.ini` | Pytest settings |
@@ -47,8 +47,9 @@ automatically when the probe succeeds again.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/gateway/health` | liveness, active algorithm, healthy replicas |
-| GET | `/gateway/stats` | live statistics: run summary, per-replica counters, backlog, learned estimates |
-| GET | `/gateway/recent?limit=60` | last routed requests (route, replica, estimated / wait / service ms, status) |
+| GET | `/gateway/stats` | live statistics: run summary, per-replica counters, backlog (now, `backlog_peak_5s`, `waited_run` = requests that had to wait this run), learned estimates |
+| GET | `/gateway/recent?limit=60` | last routed requests (route, replica, estimated / wait / service ms, status); the gateway keeps the last `RECENT_LIMIT` (default 400) |
+| GET | `/gateway/decisions?since_seq=0&limit=300` | decision log for the dashboard's Live flow tab: one entry per dispatch (request, chosen replica, in-flight per replica, plain-English reason, attempt); last 1000 kept |
 | GET | `/gateway/events` | backend unavailable/recovered, retries, algorithm changes, run starts |
 | GET | `/gateway/runs` | archived runs (one per algorithm comparison) |
 | POST | `/gateway/algorithm` | `{"algorithm": "least_loaded"}` switch at runtime (409 while requests are queued) |

@@ -7,6 +7,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
+from src.decision_explain import DecisionLog, explain, worker_loads
 from src.schedulers import ALL_CONFIGURATIONS, CentralQueueScheduler, PerWorkerQueueScheduler, create_scheduler
 from src.worker import Worker, WorkerSpec
 from src.workload_generator import Task
@@ -133,6 +134,7 @@ class Dispatcher:
         self.records: dict[int, RequestRecord] = {}
         self.recent: deque[dict] = deque(maxlen=settings.recent_limit)
         self.events: deque[dict] = deque(maxlen=200)
+        self.decisions = DecisionLog(maxlen=1000)   # "why" of each dispatch, for the Live flow view
         self.runs: list[dict] = []
         self.run_id = 1
         self.run_started = self.now()
@@ -146,6 +148,10 @@ class Dispatcher:
         self._run_wait: list[float] = []
         self._run_service: list[float] = []
         self._run_total: list[float] = []
+        # Waits last milliseconds, so a 2 s dashboard snapshot of the backlog is almost always 0:
+        # remember how many requests had to wait and the recent peak queue length.
+        self.run_waited = 0
+        self._backlog_peaks: deque[tuple[float, int]] = deque(maxlen=5000)
         self._event("run_started", algorithm=self.algorithm)
 
     def now(self) -> float:
@@ -198,6 +204,7 @@ class Dispatcher:
         self._run_wait.clear()
         self._run_service.clear()
         self._run_total.clear()
+        self.run_waited = 0
         self.recent.clear()
         self.run_id += 1
         self.run_started = self.now()
@@ -287,6 +294,9 @@ class Dispatcher:
         else:
             self._backlog.append(rec.task)
         self._dispatch()
+        if not fut.done():                       # every slot busy: this request waits in the gateway
+            self.run_waited += 1
+            self._backlog_peaks.append((self.now(), self.backlog_count()))
         try:
             backend = await asyncio.wait_for(fut, timeout=self.settings.queue_timeout)
         except asyncio.TimeoutError:
@@ -321,10 +331,13 @@ class Dispatcher:
                 if not free:
                     break
                 mirror = sched.select_idle_worker(free)
+                before = worker_loads(self.mirrors(), now)
+                pending = sched.pending_count()
                 task = sched.pop_next_task(now, mirror)
                 if task.task_id in self._cancelled:
                     self._cancelled.discard(task.task_id)
                     continue
+                self._log_decision(task, mirror.worker_id, before, pending_before=pending)
                 mirror.queue.append(task)          # queue == requests in flight on this backend
                 mirror.record_assignment(task)
                 self._assign(self.backends[mirror.worker_id], task)
@@ -336,12 +349,32 @@ class Dispatcher:
                 self._cancelled.discard(task.task_id)
                 self._backlog.popleft()
                 continue
-            mirror = sched.select_worker(task, self.mirrors(), now)
+            mirrors = self.mirrors()
+            before = worker_loads(mirrors, now)
+            n_log = len(sched.decision_log)
+            mirror = sched.select_worker(task, mirrors, now)
             if mirror is None:
                 break
+            entry = sched.decision_log[-1] if len(sched.decision_log) > n_log else None
+            self._log_decision(task, mirror.worker_id, before, log_entry=entry)
             self._backlog.popleft()
             mirror.enqueue(task)
             self._assign(self.backends[mirror.worker_id], task)
+
+    def _log_decision(self, task: Task, backend_id: str, before: dict, log_entry: dict | None = None,
+                      pending_before: int | None = None) -> None:
+        rec = self.records.get(task.task_id)
+        weights = {k: b.config.weight for k, b in self.backends.items()}
+        self.decisions.record(
+            t=round(self.now(), 4), run_id=self.run_id, task_id=task.task_id, label=task.task_type,
+            estimated_ms=round(task.estimated_duration * 1000, 2), worker_id=backend_id, algorithm=self.algorithm,
+            attempt=(rec.attempts + 1) if rec else 1,
+            inflight_before={k: v["outstanding"] for k, v in before.items()},
+            reason=explain(self.algorithm, task, backend_id, before, log_entry, pending_before, weights, "ms"),
+        )
+        # The schedulers' own decision_log is unbounded; the gateway only needs the latest entry.
+        if len(self.scheduler.decision_log) > 1000:
+            del self.scheduler.decision_log[:-100]
 
     def release(self, rec: RequestRecord, backend: Backend, status: int | None, ok: bool,
                 retry: bool = False) -> None:
@@ -383,6 +416,10 @@ class Dispatcher:
             self.records.pop(rec.task_id, None)
         self._dispatch()
 
+    def backlog_peak(self, window: float = 5.0) -> int:
+        cutoff = self.now() - window
+        return max([n for t, n in self._backlog_peaks if t >= cutoff] + [self.backlog_count()])
+
     def throughput(self, window: float = 30.0) -> float:
         now = self.now()
         n = sum(1 for t in self._completion_times if t > now - window)
@@ -398,6 +435,8 @@ class Dispatcher:
             "run": self.run_summary(),
             "uptime_seconds": round(now, 1),
             "backlog": self.backlog_count(),
+            "backlog_peak_5s": self.backlog_peak(5.0),
+            "waited_run": self.run_waited,
             "inflight": sum(b.inflight for b in self.backends.values()),
             "throughput_rps_30s": self.throughput(30.0),
             "counters": dict(self.counters),

@@ -108,6 +108,11 @@ def create_app(settings: Settings | None = None, transport: httpx.AsyncBaseTrans
         items = list(disp().events)[-max(1, min(limit, 200)):]
         return {"events": list(reversed(items))}
 
+    @app.get("/gateway/decisions")
+    def decisions(since_seq: int = 0, limit: int = 300):
+        d = disp().decisions
+        return {"latest_seq": d.seq, "decisions": d.since(max(0, since_seq), max(1, min(limit, 1000)))}
+
     @app.get("/gateway/runs")
     def runs():
         return {"runs": disp().runs}

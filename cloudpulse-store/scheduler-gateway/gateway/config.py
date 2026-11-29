@@ -69,7 +69,7 @@ class Settings:
     upstream_timeout: float = float(os.getenv("UPSTREAM_TIMEOUT", "30"))
     max_attempts: int = int(os.getenv("MAX_ATTEMPTS", "3"))
     ewma_alpha: float = float(os.getenv("EWMA_ALPHA", "0.2"))
-    recent_limit: int = int(os.getenv("RECENT_LIMIT", "60"))
+    recent_limit: int = int(os.getenv("RECENT_LIMIT", "400"))
     service_name: str = os.getenv("SERVICE_NAME", "cloudpulse-scheduler-gateway")
     app_version: str = os.getenv("APP_VERSION", "1.0.0")
 

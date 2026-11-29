@@ -9,7 +9,7 @@ computational tasks, report real CPU/memory measurements and can really crash.
 | Coordinator | `coordinator/app.py`, `coordinator/cluster.py` | FastAPI. Task queue, scheduling, dispatch, heartbeat monitoring, failure detection, retries, statistics, Prometheus `/metrics` |
 | Worker | `worker/app.py`, `worker/agent.py`, `worker/metrics.py` | FastAPI. Sends heartbeats, pulls tasks, executes them, reports results, measures CPU/memory (psutil + cgroup v2) |
 | Tasks | `tasks.py` | Three real, deterministic computations: `prime_count`, `data_aggregation`, `sha256_chain` |
-| Dashboard | `dashboard/app.py`, `website_page.py`, `cluster_page.py`, `api.py` | Streamlit, two pages: **Website workload** (default; drives the CloudPulse Store through its `loadgen`, reads the store's scheduling gateway and Prometheus) and **Compute cluster** (this coordinator's API and recorded result files) |
+| Dashboard | `dashboard/app.py`, `website_page.py`, `cluster_page.py`, `flow_view.py`, `api.py` | Streamlit, two pages, each opening on an animated **Live flow** tab: **Website workload** (default; drives the CloudPulse Store through its `loadgen`, reads the store's scheduling gateway and Prometheus) and **Compute cluster** (this coordinator's API and recorded result files) |
 | Experiments | `experiments/run_live.py`, `experiments/live_charts.py` | Algorithm/size grid, worker-failure runs, 1/2/3-worker scaling runs, CSV + charts |
 | Calibration | `calibrate.py` | Measures seconds-per-unit of each task type on W1 |
 
@@ -174,6 +174,7 @@ script: [`../deployment/README.md`](../deployment/README.md).
 | POST | `/scheduler/reset` | Archive the current run summary and start a new run |
 | GET | `/scheduler/runs` | Archived run summaries |
 | GET | `/events` | Worker registered/unavailable/failed/recovered, task requeued/failed, ... |
+| GET | `/scheduler/decisions?since_seq=0&limit=200` | Decision log for the dashboard's Live flow tab: one entry per assignment (task, chosen worker, worker loads the algorithm saw, plain-English reason); last 1000 kept |
 
 ## Experiments
 
@@ -238,11 +239,11 @@ execution**; simulator results stay in `results/stage4-grid/` (**SIMULATED**).
 
 ## Tests
 
-46 tests: `tests/test_live_tasks.py` (12), `tests/test_live_cluster.py` (15), `tests/test_live_services.py` (19)
+58 tests: `tests/test_live_tasks.py` (12), `tests/test_live_cluster.py` (15), `tests/test_live_services.py` (19), `tests/test_live_flow.py` (12)
 (coordinator API, task submission/status, algorithm selection, worker execution, heartbeats,
 failure detection, retry limit, stale results, recovery, metrics, dashboard client, and in-process
 end-to-end runs with real task execution for all five configurations, including a worker outage;
-also the dashboard's website clients).
+also the dashboard's website clients and the Live flow view's decision log and payloads).
 
 ```bash
 .venv/bin/python -m pytest

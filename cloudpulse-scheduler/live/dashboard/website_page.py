@@ -11,7 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from live.dashboard.api import (  # noqa: E402
     BACKEND_CPU_QUERY, BACKEND_MEM_QUERY, WebsiteClient, backend_rows, comparison_rows, parse_cpu_limits,
+    website_flow_data, website_segments,
 )
+from live.dashboard.flow_view import render_flow, render_timeline  # noqa: E402
 
 GATEWAY_URL = os.environ.get("GATEWAY_URL", "http://localhost:8090")
 LOADGEN_URL = os.environ.get("LOADGEN_URL", "http://localhost:8095")
@@ -41,7 +43,7 @@ def website_client() -> WebsiteClient:
 
 
 api = website_client()
-st.title("CloudPulse — Website Workload & Scheduling")
+st.title("CloudPulse - Website Workload & Scheduling")
 st.caption("Workload path: **Streamlit → workload generator → website (Nginx) → scheduling gateway → "
            "backend replica B1 / B2 / B3**. The replicas have different CPU limits "
            f"({', '.join(f'{k} {v:g} cores' for k, v in CPU_LIMITS.items())}). "
@@ -73,7 +75,7 @@ with st.sidebar:
     rate = st.slider("Arrival rate (requests / second)", 1, 300, 200,
                      help="Above ~150 req/s the slow replicas saturate and the algorithms differ clearly")
     mix = st.selectbox("Shopper behaviour", list(mixes), index=list(mixes).index("mixed"),
-                       format_func=lambda m: f"{m} — {MIX_HELP.get(m, '')}")
+                       format_func=lambda m: f"{m} - {MIX_HELP.get(m, '')}")
     seed = st.number_input("Seed (same seed = same requests)", 0, 1_000_000, 42)
     conc = st.number_input("Max requests in flight", 1, 500, 200)
     fresh = st.checkbox("Start a fresh gateway run (reset per-backend counters)", value=True)
@@ -123,7 +125,7 @@ with st.sidebar:
 
 
 def fmt(v, unit="", digits=1):
-    return "—" if v is None else f"{v:.{digits}f}{unit}"
+    return "-" if v is None else f"{v:.{digits}f}{unit}"
 
 
 @st.fragment(run_every=REFRESH)
@@ -141,7 +143,7 @@ def live_panels() -> None:
     else:
         done = run["completed"] / max(run["planned"], 1)
         state = "RUNNING" if lg["running"] else run["state"].upper()
-        st.subheader(f"Workload run #{run['run_id']} — {state} · {run['mix']} · seed {run['seed']} · "
+        st.subheader(f"Workload run #{run['run_id']} - {state} · {run['mix']} · seed {run['seed']} · "
                      f"target {run['target_rate_rps']:g} req/s")
         st.progress(min(done, 1.0), text=f"{run['completed']} / {run['planned']} requests completed")
         c = st.columns(7)
@@ -153,11 +155,11 @@ def live_panels() -> None:
         c[5].metric("p50 latency", fmt(run["p50_ms"], " ms", 0))
         c[6].metric("p95 latency", fmt(run["p95_ms"], " ms", 0))
         st.caption(f"Errors: **{run['server_errors']}** server (5xx) · **{run['network_errors']}** network · "
-                   f"**{run['client_errors']}** unexpected 4xx · error rate {run['error_rate_pct']:.2f} % — "
+                   f"**{run['client_errors']}** unexpected 4xx · error rate {run['error_rate_pct']:.2f} % - "
                    f"**{gw['counters']['retries']}** requests were retried on another replica by the gateway "
                    f"(those count as OK). Slowest request: {fmt(run['max_ms'], ' ms', 0)}.")
 
-    st.subheader(f"Scheduling gateway — {ALGO_LABELS.get(gw['algorithm'], gw['algorithm'])} · "
+    st.subheader(f"Scheduling gateway - {ALGO_LABELS.get(gw['algorithm'], gw['algorithm'])} · "
                  f"gateway run #{gw['run_id']}")
     healthy = sum(1 for b in gw["backends"] if b["healthy"])
     c = st.columns(6)
@@ -168,11 +170,26 @@ def live_panels() -> None:
     c[4].metric("Retries", gw["counters"]["retries"])
     c[5].metric("Queue timeouts", gw["counters"]["queue_timeouts"])
 
-    tab_b, tab_r, tab_k, tab_e, tab_c = st.tabs(
-        ["Backends", "Live requests", "Request types", "Failures & events", "Algorithm comparison"])
+    tab_f, tab_b, tab_r, tab_k, tab_e, tab_c = st.tabs(
+        ["Live flow", "Backends", "Live requests", "Request types", "Failures & events", "Algorithm comparison"])
+    cpu = api.prom_instant(BACKEND_CPU_QUERY)
+
+    with tab_f:
+        try:
+            dec = api.gateway.get("/gateway/decisions", since_seq=st.session_state.get("web_dec_seq", 0),
+                                  limit=1000)
+            st.session_state["web_dec_seq"] = dec["latest_seq"]
+            decisions = dec["decisions"]
+        except Exception:
+            decisions = []   # older gateway without the decision log: diagram still works
+        gw_recent = api.gateway.get("/gateway/recent", limit=400)["items"]
+        cpu_pct = {k: 100 * v / CPU_LIMITS[k] for k, v in cpu.items() if CPU_LIMITS.get(k)}
+        render_flow(website_flow_data(gw, snap["events"], gw_recent, decisions, cpu_pct, REFRESH, run),
+                    key="flow-web")
+        st.markdown("**Timeline - which replica served each request, and for how long** (latest 400 requests)")
+        render_timeline(website_segments(gw_recent), "s", height_per_worker=40)
 
     with tab_b:
-        cpu = api.prom_instant(BACKEND_CPU_QUERY)
         mem = api.prom_instant(BACKEND_MEM_QUERY)
         rows = backend_rows(gw["backends"], cpu, mem, CPU_LIMITS)
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
@@ -222,7 +239,7 @@ def live_panels() -> None:
             st.dataframe(ev, hide_index=True, width="stretch", height=360)
 
     with tab_c:
-        st.markdown("**Finished website workload runs** — use the same seed, rate and behaviour with each "
+        st.markdown("**Finished website workload runs** - use the same seed, rate and behaviour with each "
                     "algorithm for a fair comparison")
         rows = comparison_rows(snap["loadgen_runs"])
         if not rows:

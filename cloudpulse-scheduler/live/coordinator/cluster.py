@@ -22,6 +22,7 @@ from src.schedulers import (
     WeightedRoundRobinScheduler,
     create_scheduler,
 )
+from src.decision_explain import DecisionLog, explain, worker_loads
 from src.worker import Worker, WorkerSpec, validate_weight
 from src.workload_generator import Task
 
@@ -139,6 +140,7 @@ class Cluster:
         self.tasks: dict[int, LiveTask] = {}
         self.events: deque[dict] = deque(maxlen=5000)
         self.runs: list[dict] = []
+        self.decisions = DecisionLog(maxlen=1000)   # "why" of each assignment, for the Live flow view
         self.counters = {k: 0 for k in (
             "submitted", "completed", "failed", "retries", "requeued", "worker_failures",
             "worker_recoveries", "stale_results",
@@ -356,7 +358,7 @@ class Cluster:
         return task
 
     def _place(self, sched_task: Task) -> bool:
-        worker = self.scheduler.select_worker(sched_task, self.mirrors(), self.now())
+        worker = self._select_and_log(sched_task)
         if worker is None:
             self._backlog.append(sched_task)
             return False
@@ -375,13 +377,16 @@ class Cluster:
                 if not idle:
                     break
                 mirror = sched.select_idle_worker(idle)
+                before = worker_loads(self.mirrors(), now)
+                pending = sched.pending_count()
                 sched_task = sched.pop_next_task(now, mirror)
+                self._log_decision(sched_task, mirror.worker_id, before, pending_before=pending)
                 mirror.record_assignment(sched_task)
                 self._deliver(self.workers[mirror.worker_id], sched_task)
             return
         assert isinstance(sched, PerWorkerQueueScheduler)
         while self._backlog:
-            worker = sched.select_worker(self._backlog[0], self.mirrors(), now)
+            worker = self._select_and_log(self._backlog[0])
             if worker is None:
                 break
             sched_task = self._backlog.popleft()
@@ -392,6 +397,32 @@ class Cluster:
         for ws in self._ready_workers():
             if ws.mirror.queue:
                 self._deliver(ws, ws.mirror.queue.popleft())
+
+    def _select_and_log(self, sched_task: Task) -> Worker | None:
+        now = self.now()
+        mirrors = self.mirrors()
+        before = worker_loads(mirrors, now)
+        n_log = len(self.scheduler.decision_log)
+        worker = self.scheduler.select_worker(sched_task, mirrors, now)
+        if worker is not None:
+            entry = self.scheduler.decision_log[-1] if len(self.scheduler.decision_log) > n_log else None
+            self._log_decision(sched_task, worker.worker_id, before, log_entry=entry)
+        return worker
+
+    def _log_decision(self, sched_task: Task, worker_id: str, before: dict, log_entry: dict | None = None,
+                      pending_before: int | None = None) -> None:
+        task = self.tasks[sched_task.task_id]
+        weights = {k: ws.spec.weight for k, ws in sorted(self.workers.items())}
+        self.decisions.record(
+            t=round(self.now(), 4), run_id=self._run_id, task_id=task.task_id, label=task.size_class or task.task_type,
+            estimated_seconds=round(task.estimated_seconds, 4), worker_id=worker_id, algorithm=self.algorithm,
+            attempt=task.attempts + 1,
+            loads={k: v["load"] for k, v in before.items()},
+            reason=explain(self.algorithm, sched_task, worker_id, before, log_entry, pending_before, weights, "s"),
+        )
+        # The schedulers' own decision_log is unbounded; the live services only need the latest entry.
+        if len(self.scheduler.decision_log) > 1000:
+            del self.scheduler.decision_log[:-100]
 
     def _ready_workers(self) -> list[WorkerState]:
         return [
