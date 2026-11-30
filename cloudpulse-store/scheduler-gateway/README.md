@@ -95,7 +95,7 @@ reason about is real.
 # in cloudpulse-store/scheduler-gateway/
 uv venv --python 3.11 .venv
 uv pip install --python .venv -r requirements-dev.txt
-.venv/bin/python -m pytest            # 24 tests: scheduling behaviour + HTTP proxying with fake backends, outage, crash trigger
+.venv/bin/python -m pytest            # 27 tests: scheduling behaviour + HTTP proxying with fake backends, outage, crash trigger, decision log
 ```
 
 Windows (PowerShell) — see the [translation table](../../README.md#windows-powershell):
@@ -104,7 +104,7 @@ Windows (PowerShell) — see the [translation table](../../README.md#windows-pow
 cd cloudpulse-store\scheduler-gateway
 uv venv --python 3.11 .venv
 uv pip install --python .venv -r requirements-dev.txt
-.venv\Scripts\python -m pytest         # 24 tests
+.venv\Scripts\python -m pytest         # 27 tests
 ```
 
 ## Compare the algorithms under load

@@ -27,6 +27,9 @@ exactly like a browser click. The gateway's trace headers (`x-cloudpulse-backend
 
 - `num_requests` requests, Poisson arrivals at `rate` requests/second (open loop), at most
   `max_concurrency` in flight.
+- Limits (requests outside them get `422`; `GET /loadgen/config` returns the first three):
+  `num_requests` 1 - 100 000, `rate` 0.1 - 1000 req/s, `max_concurrency` 1 - 500,
+  `seed` 0 - 1 000 000, `label` up to 80 characters. The last 50 finished runs are kept.
 - Seeded: the same `seed`, `rate`, `mix` and catalogue give exactly the same requests at the
   same offsets, so runs with different algorithms are comparable.
 - Mixes (request types are real store API calls):

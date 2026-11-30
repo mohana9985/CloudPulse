@@ -623,10 +623,10 @@ experiment (`compose.remote-worker.yaml`, one worker on another machine) is prep
 
 | Suite | Command | Expected |
 |---|---|---|
-| Scheduler (simulator + live cluster) | `cd cloudpulse-scheduler && .venv/bin/python -m pytest` | 266 passed (220 simulator + 46 live: coordinator API, submission/status, algorithm selection, worker execution, heartbeats, failure detection, retry limit, stale results, recovery, metrics, dashboard clients for the cluster and the website, in-process end-to-end runs) |
+| Scheduler (simulator + live cluster) | `cd cloudpulse-scheduler && .venv/bin/python -m pytest` | 278 passed (220 simulator + 58 live: coordinator API, submission/status, algorithm selection, worker execution, heartbeats, failure detection, retry limit, stale results, recovery, metrics, dashboard clients for the cluster and the website, Live flow decision log and payloads, in-process end-to-end runs) |
 | Scheduler Stage 3 evidence | `cd cloudpulse-scheduler && .venv/bin/python -m scripts.validate_stage3` | Prints fingerprints, invariant and determinism checks |
 | Store backend | `cd cloudpulse-store/backend && python3.11 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest` | 38 passed (incl. failure-demo crash endpoint) |
-| Scheduling gateway | `cd cloudpulse-store/scheduler-gateway && .venv/bin/python -m pytest` | 24 passed (routing per algorithm, retries, health, simulated outage, real crash trigger) |
+| Scheduling gateway | `cd cloudpulse-store/scheduler-gateway && .venv/bin/python -m pytest` | 27 passed (routing per algorithm, retries, health, simulated outage, real crash trigger, decision log) |
 | Website workload generator | `cd cloudpulse-store/loadgen && .venv/bin/python -m pytest` | 17 passed (seeded plan, mixes, error classes, start/stop API, metrics) |
 | Store frontend build | `cd cloudpulse-store/frontend && npm ci && npm run build` | Build succeeds, output in `dist/` |
 | Store system checks | See [`TESTING_GUIDE.md`](cloudpulse-store/docs/TESTING_GUIDE.md) | Endpoints, browser flow, persistence, metrics |
@@ -635,9 +635,9 @@ On **Windows** (PowerShell), create each virtual environment with `py -3.11 -m v
 `uv venv --python 3.11 .venv`) and replace `.venv/bin/python` with `.venv\Scripts\python`:
 
 ```powershell
-cd cloudpulse-scheduler;            .venv\Scripts\python -m pytest     # 266 passed
+cd cloudpulse-scheduler;            .venv\Scripts\python -m pytest     # 278 passed
 cd ..\cloudpulse-store\backend;     py -3.11 -m venv .venv; .venv\Scripts\python -m pip install -r requirements-dev.txt; .venv\Scripts\python -m pytest   # 38 passed
-cd ..\scheduler-gateway;            uv venv --python 3.11 .venv; uv pip install --python .venv -r requirements-dev.txt; .venv\Scripts\python -m pytest   # 24 passed
+cd ..\scheduler-gateway;            uv venv --python 3.11 .venv; uv pip install --python .venv -r requirements-dev.txt; .venv\Scripts\python -m pytest   # 27 passed
 cd ..\loadgen;                      uv venv --python 3.11 .venv; uv pip install --python .venv -r requirements-dev.txt; .venv\Scripts\python -m pytest   # 17 passed
 cd ..\frontend;                     npm ci; npm run build
 ```

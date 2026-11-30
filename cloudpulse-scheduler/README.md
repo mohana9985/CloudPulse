@@ -26,7 +26,7 @@ fifth algorithm under study and is never ranked.
 
 ```bash
 uv venv --python 3.11 .venv && uv pip install --python .venv -r requirements.txt -r requirements-live.txt
-.venv/bin/python -m pytest                                   # 266 tests (220 simulator + 46 live)
+.venv/bin/python -m pytest                                   # 278 tests (220 simulator + 58 live)
 .venv/bin/python -m src.main --algorithm all --tasks 100     # simulator: one workload, all configurations
 cp .env.example .env                                         # settings live only in .env (ignored by Git)
 docker compose up -d --build                                 # live cluster + dashboard (http://localhost:8501)
@@ -36,7 +36,7 @@ Windows (PowerShell; translation table in the [root README](../README.md#windows
 
 ```powershell
 uv venv --python 3.11 .venv; uv pip install --python .venv -r requirements.txt -r requirements-live.txt
-.venv\Scripts\python -m pytest                              # 266 tests
+.venv\Scripts\python -m pytest                              # 278 tests
 .venv\Scripts\python -m src.main --algorithm all --tasks 100
 Copy-Item .env.example .env
 docker compose up -d --build                                 # then: Start-Process http://localhost:8501
